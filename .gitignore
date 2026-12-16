@@ -1,0 +1,7 @@
+build/
+install/
+log/
+__pycache__/
+
+# External dependency pinned in exploration.repos
+src/m_explore_ros2/

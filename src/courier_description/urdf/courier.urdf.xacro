@@ -1,0 +1,264 @@
+<?xml version="1.0"?>
+<!--
+  Складской робот-курьер: дифференциальный привод, два ведущих колеса,
+  две опорные шаровые опоры, грузовой отсек и 2D-лидар сверху.
+
+  Дерево звеньев:
+    base_footprint (проекция на пол)
+      └─ base_link (центр оси колёс)
+           ├─ chassis        корпус
+           ├─ cargo_box      грузовой отсек
+           ├─ lidar_link     лидар на крыше отсека
+           ├─ left_wheel     ведущее колесо (continuous)
+           ├─ right_wheel    ведущее колесо (continuous)
+           ├─ front_caster   опора (fixed, без трения)
+           └─ rear_caster    опора (fixed, без трения)
+-->
+<robot name="courier" xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <!-- ===================== Параметры ===================== -->
+  <xacro:property name="chassis_length" value="0.50"/>
+  <xacro:property name="chassis_width"  value="0.40"/>
+  <xacro:property name="chassis_height" value="0.20"/>
+  <xacro:property name="chassis_mass"   value="8.0"/>
+  <xacro:property name="ground_clearance" value="0.03"/>
+
+  <xacro:property name="wheel_radius"     value="0.08"/>
+  <xacro:property name="wheel_width"      value="0.04"/>
+  <xacro:property name="wheel_mass"       value="0.5"/>
+  <xacro:property name="wheel_separation" value="0.44"/>
+
+  <xacro:property name="caster_radius" value="${ground_clearance}"/>
+  <xacro:property name="caster_offset" value="0.20"/>
+
+  <xacro:property name="cargo_size_x" value="0.32"/>
+  <xacro:property name="cargo_size_y" value="0.32"/>
+  <xacro:property name="cargo_size_z" value="0.15"/>
+
+  <xacro:property name="lidar_radius" value="0.05"/>
+  <xacro:property name="lidar_height" value="0.05"/>
+
+  <!-- Высота верха корпуса относительно base_link (оси колёс) -->
+  <xacro:property name="chassis_z" value="${ground_clearance + chassis_height/2 - wheel_radius}"/>
+  <xacro:property name="chassis_top" value="${chassis_z + chassis_height/2}"/>
+
+  <!-- ===================== Материалы ===================== -->
+  <material name="body_grey"><color rgba="0.25 0.27 0.30 1"/></material>
+  <material name="cargo_orange"><color rgba="1.0 0.55 0.0 1"/></material>
+  <material name="wheel_black"><color rgba="0.05 0.05 0.05 1"/></material>
+  <material name="lidar_blue"><color rgba="0.1 0.3 0.9 1"/></material>
+
+  <!-- ===================== Макросы инерции ===================== -->
+  <xacro:macro name="box_inertial" params="m x y z">
+    <inertial>
+      <mass value="${m}"/>
+      <inertia ixx="${m*(y*y+z*z)/12}" ixy="0" ixz="0"
+               iyy="${m*(x*x+z*z)/12}" iyz="0"
+               izz="${m*(x*x+y*y)/12}"/>
+    </inertial>
+  </xacro:macro>
+
+  <xacro:macro name="cylinder_inertial" params="m r h">
+    <inertial>
+      <mass value="${m}"/>
+      <inertia ixx="${m*(3*r*r+h*h)/12}" ixy="0" ixz="0"
+               iyy="${m*(3*r*r+h*h)/12}" iyz="0"
+               izz="${m*r*r/2}"/>
+    </inertial>
+  </xacro:macro>
+
+  <xacro:macro name="sphere_inertial" params="m r">
+    <inertial>
+      <mass value="${m}"/>
+      <inertia ixx="${2*m*r*r/5}" ixy="0" ixz="0"
+               iyy="${2*m*r*r/5}" iyz="0"
+               izz="${2*m*r*r/5}"/>
+    </inertial>
+  </xacro:macro>
+
+  <!-- ===================== Базовые звенья ===================== -->
+  <link name="base_footprint"/>
+
+  <link name="base_link"/>
+  <joint name="base_joint" type="fixed">
+    <parent link="base_footprint"/>
+    <child link="base_link"/>
+    <origin xyz="0 0 ${wheel_radius}"/>
+  </joint>
+
+  <!-- Корпус -->
+  <link name="chassis">
+    <visual>
+      <geometry><box size="${chassis_length} ${chassis_width} ${chassis_height}"/></geometry>
+      <material name="body_grey"/>
+    </visual>
+    <collision>
+      <geometry><box size="${chassis_length} ${chassis_width} ${chassis_height}"/></geometry>
+    </collision>
+    <xacro:box_inertial m="${chassis_mass}" x="${chassis_length}" y="${chassis_width}" z="${chassis_height}"/>
+  </link>
+  <joint name="chassis_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="chassis"/>
+    <origin xyz="0 0 ${chassis_z}"/>
+  </joint>
+
+  <!-- Грузовой отсек -->
+  <link name="cargo_box">
+    <visual>
+      <geometry><box size="${cargo_size_x} ${cargo_size_y} ${cargo_size_z}"/></geometry>
+      <material name="cargo_orange"/>
+    </visual>
+    <collision>
+      <geometry><box size="${cargo_size_x} ${cargo_size_y} ${cargo_size_z}"/></geometry>
+    </collision>
+    <xacro:box_inertial m="1.0" x="${cargo_size_x}" y="${cargo_size_y}" z="${cargo_size_z}"/>
+  </link>
+  <joint name="cargo_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="cargo_box"/>
+    <origin xyz="0 0 ${chassis_top + cargo_size_z/2}"/>
+  </joint>
+
+  <!-- ===================== Колёса ===================== -->
+  <!--
+    Ось цилиндра — z. Левое колесо повёрнуто на -90° вокруг x (ось z колеса смотрит в +y),
+    правое — на +90° с осью вращения 0 0 -1. Так положительная скорость обоих
+    колёс двигает робота вперёд, как ожидает diff_drive_controller.
+  -->
+  <xacro:macro name="wheel" params="side y_sign">
+    <link name="${side}_wheel">
+      <visual>
+        <geometry><cylinder radius="${wheel_radius}" length="${wheel_width}"/></geometry>
+        <material name="wheel_black"/>
+      </visual>
+      <collision>
+        <geometry><cylinder radius="${wheel_radius}" length="${wheel_width}"/></geometry>
+      </collision>
+      <xacro:cylinder_inertial m="${wheel_mass}" r="${wheel_radius}" h="${wheel_width}"/>
+    </link>
+    <joint name="${side}_wheel_joint" type="continuous">
+      <parent link="base_link"/>
+      <child link="${side}_wheel"/>
+      <origin xyz="0 ${y_sign*wheel_separation/2} 0" rpy="${-y_sign*pi/2} 0 0"/>
+      <axis xyz="0 0 ${y_sign}"/>
+    </joint>
+    <gazebo reference="${side}_wheel">
+      <mu1>1.0</mu1>
+      <mu2>1.0</mu2>
+    </gazebo>
+  </xacro:macro>
+
+  <xacro:wheel side="left"  y_sign="1"/>
+  <xacro:wheel side="right" y_sign="-1"/>
+
+  <!-- ===================== Опоры ===================== -->
+  <xacro:macro name="caster" params="name x">
+    <link name="${name}">
+      <visual>
+        <geometry><sphere radius="${caster_radius}"/></geometry>
+        <material name="wheel_black"/>
+      </visual>
+      <collision>
+        <geometry><sphere radius="${caster_radius}"/></geometry>
+      </collision>
+      <xacro:sphere_inertial m="0.1" r="${caster_radius}"/>
+    </link>
+    <joint name="${name}_joint" type="fixed">
+      <parent link="base_link"/>
+      <child link="${name}"/>
+      <origin xyz="${x} 0 ${caster_radius - wheel_radius}"/>
+    </joint>
+    <gazebo reference="${name}">
+      <mu1>0.001</mu1>
+      <mu2>0.001</mu2>
+    </gazebo>
+  </xacro:macro>
+
+  <xacro:caster name="front_caster" x="${caster_offset}"/>
+  <xacro:caster name="rear_caster"  x="${-caster_offset}"/>
+
+  <!-- ===================== Лидар ===================== -->
+  <link name="lidar_link">
+    <visual>
+      <geometry><cylinder radius="${lidar_radius}" length="${lidar_height}"/></geometry>
+      <material name="lidar_blue"/>
+    </visual>
+    <collision>
+      <geometry><cylinder radius="${lidar_radius}" length="${lidar_height}"/></geometry>
+    </collision>
+    <xacro:cylinder_inertial m="0.2" r="${lidar_radius}" h="${lidar_height}"/>
+  </link>
+  <joint name="lidar_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="lidar_link"/>
+    <origin xyz="0 0 ${chassis_top + cargo_size_z + lidar_height/2}"/>
+  </joint>
+
+  <gazebo reference="lidar_link">
+    <sensor name="lidar" type="gpu_lidar">
+      <topic>scan</topic>
+      <!-- fixed-звенья в SDF сливаются с base_link, поэтому имя фрейма задаём явно -->
+      <gz_frame_id>lidar_link</gz_frame_id>
+      <update_rate>10</update_rate>
+      <always_on>true</always_on>
+      <visualize>true</visualize>
+      <lidar>
+        <scan>
+          <horizontal>
+            <samples>360</samples>
+            <resolution>1</resolution>
+            <min_angle>-3.14159</min_angle>
+            <max_angle>3.14159</max_angle>
+          </horizontal>
+          <vertical>
+            <samples>1</samples>
+            <resolution>1</resolution>
+            <min_angle>0</min_angle>
+            <max_angle>0</max_angle>
+          </vertical>
+        </scan>
+        <range>
+          <min>0.12</min>
+          <max>12.0</max>
+          <resolution>0.01</resolution>
+        </range>
+        <noise>
+          <type>gaussian</type>
+          <mean>0.0</mean>
+          <stddev>0.01</stddev>
+        </noise>
+      </lidar>
+    </sensor>
+  </gazebo>
+
+  <!-- ===================== ros2_control ===================== -->
+  <ros2_control name="CourierSystem" type="system">
+    <hardware>
+      <plugin>gz_ros2_control/GazeboSimSystem</plugin>
+    </hardware>
+    <joint name="left_wheel_joint">
+      <command_interface name="velocity">
+        <param name="min">-10</param>
+        <param name="max">10</param>
+      </command_interface>
+      <state_interface name="position"/>
+      <state_interface name="velocity"/>
+    </joint>
+    <joint name="right_wheel_joint">
+      <command_interface name="velocity">
+        <param name="min">-10</param>
+        <param name="max">10</param>
+      </command_interface>
+      <state_interface name="position"/>
+      <state_interface name="velocity"/>
+    </joint>
+  </ros2_control>
+
+  <gazebo>
+    <plugin filename="gz_ros2_control-system" name="gz_ros2_control::GazeboSimROS2ControlPlugin">
+      <parameters>$(find courier_description)/config/controllers.yaml</parameters>
+    </plugin>
+  </gazebo>
+
+</robot>

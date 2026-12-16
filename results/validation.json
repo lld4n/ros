@@ -1,0 +1,94 @@
+{
+  "environment": "ROS 2 Jazzy, Gazebo Harmonic, headless",
+  "date": "2026-12-16",
+  "map": "maps/explored_warehouse.yaml",
+  "routes": [
+    {
+      "start_xy_yaw": [
+        -5,
+        -3,
+        0
+      ],
+      "status": "arrived",
+      "route": "BCDA",
+      "station": "A",
+      "nav2_error_code": 0,
+      "elapsed_seconds": 65.82,
+      "odom_distance_m": 27.62
+    },
+    {
+      "start_xy_yaw": [
+        -4.5,
+        -2.7,
+        0.5
+      ],
+      "status": "arrived",
+      "route": "BA",
+      "station": "A",
+      "nav2_error_code": 0,
+      "elapsed_seconds": 36.12,
+      "odom_distance_m": 12.964
+    }
+  ],
+  "obstacle_tests": {
+    "map": "Previous SLAM scan aligned with warehouse coordinates, origin [-6.058, -4.065, 0]",
+    "measurement": "Sampled AMCL pose and padded footprint vs barrier, no contact sensor.",
+    "scenarios": [
+      {
+        "scenario": "bypass",
+        "passed": true,
+        "barrier": [
+          -3.0,
+          -2.75,
+          0.25,
+          2.5
+        ],
+        "inserted_at_seconds": 5.923463778000041,
+        "delivery": {
+          "status": "arrived",
+          "route": "BA",
+          "station": "A",
+          "nav2_error_code": 0,
+          "elapsed_seconds": 46.27
+        },
+        "delivery_exit_code": 0,
+        "initial_path_crossed_barrier": true,
+        "lidar_marked_barrier": true,
+        "path_replanned_around_barrier": true,
+        "estimated_footprint_overlap": false,
+        "robot_stopped": true,
+        "obstacle_removed": true,
+        "elapsed_seconds": 50.98,
+        "path_length_m": 17.383
+      },
+      {
+        "scenario": "blocked",
+        "passed": true,
+        "barrier": [
+          -3.0,
+          0.0,
+          0.25,
+          8.0
+        ],
+        "inserted_at_seconds": 4.170835902000363,
+        "delivery": {
+          "status": "unavailable",
+          "route": "BA",
+          "station": "B",
+          "nav2_error_code": 208,
+          "reason": "Станция B недоступна (Nav2 208).",
+          "elapsed_seconds": 15.72
+        },
+        "delivery_exit_code": 1,
+        "initial_path_crossed_barrier": true,
+        "lidar_marked_barrier": true,
+        "path_replanned_around_barrier": false,
+        "estimated_footprint_overlap": false,
+        "robot_stopped": true,
+        "obstacle_removed": true,
+        "elapsed_seconds": 17.73,
+        "path_length_m": 1.062
+      }
+    ]
+  }
+}

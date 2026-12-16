@@ -1,0 +1,27 @@
+cmake_minimum_required(VERSION 3.8)
+project(courier_navigation)
+find_package(ament_cmake REQUIRED)
+foreach(dep nav2_core nav2_costmap_2d nav2_util rclcpp rclcpp_lifecycle pluginlib nav_msgs geometry_msgs tf2_ros)
+  find_package(${dep} REQUIRED)
+endforeach()
+add_library(courier_astar SHARED src/astar.cpp src/astar_planner.cpp)
+target_compile_features(courier_astar PUBLIC cxx_std_17)
+target_compile_options(courier_astar PRIVATE -Wall -Wextra -Wpedantic)
+target_include_directories(courier_astar PUBLIC
+  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+  $<INSTALL_INTERFACE:include>)
+ament_target_dependencies(courier_astar nav2_core nav2_costmap_2d nav2_util
+  rclcpp rclcpp_lifecycle pluginlib nav_msgs geometry_msgs tf2_ros)
+pluginlib_export_plugin_description_file(nav2_core planner_plugin.xml)
+install(TARGETS courier_astar EXPORT courier_astarTargets
+  ARCHIVE DESTINATION lib LIBRARY DESTINATION lib RUNTIME DESTINATION bin)
+install(DIRECTORY include/ DESTINATION include)
+if(BUILD_TESTING)
+  find_package(ament_cmake_gtest REQUIRED)
+  ament_add_gtest(test_astar test/test_astar.cpp src/astar.cpp)
+  target_compile_features(test_astar PRIVATE cxx_std_17)
+  target_include_directories(test_astar PRIVATE include)
+endif()
+ament_export_targets(courier_astarTargets HAS_LIBRARY_TARGET)
+ament_export_dependencies(nav2_core nav2_costmap_2d nav2_util rclcpp rclcpp_lifecycle pluginlib nav_msgs geometry_msgs tf2_ros)
+ament_package()
